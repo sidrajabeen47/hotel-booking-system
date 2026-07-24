@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Hotel Booking System</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 30px; background: #f4f6f8; }
+    .container { max-width: 800px; margin: auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+    h2 { border-bottom: 2px solid #007bff; padding-bottom: 5px; color: #333; }
+    form { display: flex; gap: 10px; margin-bottom: 20px; align-items: center; }
+    input, button { padding: 8px 12px; font-size: 14px; }
+    button { background: #007bff; color: white; border: none; cursor: pointer; border-radius: 4px; }
+    button:hover { background: #0056b3; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+    th { background: #f0f0f0; }
+    .msg { margin-top: 10px; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>Hotel Booking System Dashboard</h1>
+
+  <!-- Check Availability -->
+  <h2>1. Check Room Availability</h2>
+  <form id="checkForm">
+    <label>In:</label>
+    <input type="date" id="checkIn" required>
+    <label>Out:</label>
+    <input type="date" id="checkOut" required>
+    <button type="submit">Search Available Rooms</button>
+  </form>
+
+  <table id="roomsTable">
+    <thead>
+      <tr><th>ID</th><th>Room #</th><th>Type</th><th>Price/Night</th><th>Action</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <!-- Booking History -->
+  <h2>2. Booking History (User ID: 1)</h2>
+  <button onclick="loadHistory()">Refresh History</button>
+  <table id="historyTable">
+    <thead>
+      <tr><th>Booking ID</th><th>Room #</th><th>Type</th><th>Check-In</th><th>Check-Out</th><th>Status</th><th>Action</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <p class="msg" id="message"></p>
+</div>
+
+<script>
+  const USER_ID = 1; // Default test user
+
+  // Check Availability
+  document.getElementById('checkForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const inDate = document.getElementById('checkIn').value;
+    const outDate = document.getElementById('checkOut').value;
+    
+    const res = await fetch(`/api/rooms/available?check_in=${inDate}&check_out=${outDate}`);
+    const data = await res.json();
+    
+    if(!res.ok) {
+      document.getElementById('message').style.color = 'red';
+      document.getElementById('message').innerText = data.error;
+      return;
+    }
+
+    document.getElementById('message').innerText = '';
+    const tbody = document.querySelector('#roomsTable tbody');
+    tbody.innerHTML = '';
+    
+    data.available_rooms.forEach(r => {
+      tbody.innerHTML += `
+        <tr>
+          <td>${r.id}</td>
+          <td>${r.room_number}</td>
+          <td>${r.type}</td>
+          <td>$${r.price}</td>
+          <td><button onclick="bookRoom(${r.id}, '${inDate}', '${outDate}')">Book Now</button></td>
+        </tr>
+      `;
+    });
+  });
+
+  // Book Room
+  async function bookRoom(roomId, checkIn, checkOut) {
+    const res = await fetch('/api/bookings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: USER_ID, room_id: roomId, check_in: checkIn, check_out: checkOut })
+    });
+    
+    const data = await res.json();
+    const msg = document.getElementById('message');
+    
+    if(res.ok) {
+      msg.style.color = 'green';
+      msg.innerText = data.message;
+      loadHistory();
+    } else {
+      msg.style.color = 'red';
+      msg.innerText = data.error;
+    }
+  }
+
+  // Load History
+  async function loadHistory() {
+    const res = await fetch(`/api/bookings/user/${USER_ID}`);
+    const data = await res.json();
+    
+    const tbody = document.querySelector('#historyTable tbody');
+    tbody.innerHTML = '';
+    
+    data.history.forEach(b => {
+      tbody.innerHTML += `
+        <tr>
+          <td>${b.booking_id}</td>
+          <td>${b.room_number}</td>
+          <td>${b.type}</td>
+          <td>${b.check_in}</td>
+          <td>${b.check_out}</td>
+          <td>${b.status}</td>
+          <td>${b.status === 'CONFIRMED' ? `<button onclick="cancelBooking(${b.booking_id})">Cancel</button>` : '-'}</td>
+        </tr>
+      `;
+    });
+  }
+
+  // Cancel Booking
+  async function cancelBooking(id) {
+    await fetch(`/api/bookings/${id}`, { method: 'DELETE' });
+    loadHistory();
+  }
+
+  // Initial Load
+  loadHistory();
+</script>
+
+</body>
+</html>
